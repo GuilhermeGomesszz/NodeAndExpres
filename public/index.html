@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>API E-commerce Test Dashboard</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f172a;
+        --card: #111827;
+        --text: #e5e7eb;
+        --muted: #94a3b8;
+        --accent: #8b5cf6;
+        --accent-2: #22c55e;
+        --danger: #ef4444;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: Inter, Arial, sans-serif; background: var(--bg); color: var(--text); }
+      .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+      .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+      .card { background: var(--card); border: 1px solid #1f2937; border-radius: 16px; padding: 20px; margin-bottom: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+      label { display: block; margin-bottom: 8px; font-weight: 600; }
+      input, button, select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: var(--text); margin-bottom: 10px; }
+      button { cursor: pointer; background: var(--accent); border: none; font-weight: 700; }
+      button.secondary { background: var(--accent-2); }
+      .muted { color: var(--muted); }
+      .result { white-space: pre-wrap; background: #020617; padding: 12px; border-radius: 12px; color: #cbd5e1; min-height: 120px; overflow: auto; }
+      .product-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+      .product-item { background: #020617; border: 1px solid #1f2937; border-radius: 12px; padding: 12px; }
+      .pill { display: inline-block; padding: 4px 8px; border-radius: 999px; background: #1e293b; color: #cbd5e1; font-size: 12px; margin-bottom: 8px; }
+      .row { display: flex; gap: 8px; }
+      .status { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #1e293b; color: #cbd5e1; font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <div>
+          <h1>API E-commerce Test Dashboard</h1>
+          <p class="muted">Teste cadastro, login, produtos, categorias e carrinho sem sair do navegador.</p>
+        </div>
+        <div class="pill">Frontend de testes</div>
+      </div>
+
+      <div class="card">
+        <h2>Autenticação</h2>
+        <div class="grid">
+          <div>
+            <label>Nome</label>
+            <input id="registerName" placeholder="Seu nome" />
+            <label>Email</label>
+            <input id="registerEmail" placeholder="seu@email.com" />
+            <label>Senha</label>
+            <input id="registerPassword" type="password" placeholder="********" />
+            <button onclick="registerUser()">Registrar</button>
+          </div>
+          <div>
+            <label>Email</label>
+            <input id="loginEmail" placeholder="seu@email.com" />
+            <label>Senha</label>
+            <input id="loginPassword" type="password" placeholder="********" />
+            <button class="secondary" onclick="loginUser()">Login</button>
+            <button onclick="logoutUser()">Logout</button>
+          </div>
+        </div>
+        <div id="authResult" class="result"></div>
+        <div id="authStatus" class="status">Status: não autenticado</div>
+      </div>
+
+      <div class="card">
+        <h2>Produtos e Categorias</h2>
+        <div class="row">
+          <button onclick="loadCategories()">Carregar Categorias</button>
+          <button class="secondary" onclick="loadProducts()">Carregar Produtos</button>
+        </div>
+        <div id="catalogResult" class="result"></div>
+        <div id="productsList" class="product-list"></div>
+      </div>
+
+      <div id="cartCard" class="card" style="display: none;">
+        <h2>Carrinho</h2>
+        <label>Product ID</label>
+        <input id="productId" placeholder="Cole o id do produto" />
+        <label>Quantidade</label>
+        <input id="quantity" type="number" value="1" />
+        <div class="row">
+          <button id="addToCartButton" onclick="addToCart()">Adicionar ao carrinho</button>
+          <button id="loadCartButton" class="secondary" onclick="loadCart()">Ver carrinho</button>
+        </div>
+        <div class="row" style="margin-top: 10px;">
+          <button onclick="updateCartItem()">Atualizar item</button>
+          <button class="secondary" onclick="removeCartItem()">Remover item</button>
+        </div>
+        <label>ID do item do carrinho</label>
+        <input id="cartItemId" placeholder="ID do item do carrinho" />
+        <label>Nova quantidade</label>
+        <input id="newCartQuantity" type="number" value="1" />
+        <div id="cartResult" class="result"></div>
+      </div>
+      <div id="cartLockedMessage" class="card" style="display: block;">
+        <h2>Carrinho</h2>
+        <p>Faça login para acessar seu carrinho.</p>
+      </div>
+    </div>
+
+    <script>
+      const api = '/api';
+      let token = localStorage.getItem('token') || sessionStorage.getItem('token') || '';
+
+      function setAuthStatus(message) {
+        document.getElementById('authStatus').textContent = message;
+      }
+
+      function updateCartButtons() {
+        const cartCard = document.getElementById('cartCard');
+        const cartLockedMessage = document.getElementById('cartLockedMessage');
+        const addButton = document.getElementById('addToCartButton');
+        const loadButton = document.getElementById('loadCartButton');
+        const isLogged = Boolean(token);
+
+        if (cartCard) cartCard.style.display = isLogged ? 'block' : 'none';
+        if (cartLockedMessage) cartLockedMessage.style.display = isLogged ? 'none' : 'block';
+        if (addButton) addButton.disabled = !isLogged;
+        if (loadButton) loadButton.disabled = !isLogged;
+      }
+
+      function persistToken(nextToken) {
+        token = nextToken || '';
+        if (token) {
+          localStorage.setItem('token', token);
+          sessionStorage.setItem('token', token);
+          setAuthStatus(`Status: autenticado (${token.slice(0, 12)}...)`);
+        } else {
+          localStorage.removeItem('token');
+          sessionStorage.removeItem('token');
+          setAuthStatus('Status: não autenticado');
+        }
+        updateCartButtons();
+      }
+
+      async function request(path, options = {}) {
+        const headers = { ...(options.headers || {}) };
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+        if (options.body && !(options.body instanceof FormData)) {
+          headers['Content-Type'] = 'application/json';
+        }
+        const response = await fetch(`${api}${path}`, { ...options, headers, credentials: 'include' });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.message || 'Erro na requisição');
+        }
+        return data;
+      }
+
+      async function registerUser() {
+        const payload = {
+          name: document.getElementById('registerName').value,
+          email: document.getElementById('registerEmail').value,
+          password: document.getElementById('registerPassword').value,
+        };
+        try {
+          const result = await request('/auth/registrar', { method: 'POST', body: JSON.stringify(payload) });
+          persistToken(result.token || '');
+          document.getElementById('authResult').textContent = JSON.stringify(result, null, 2);
+        } catch (error) {
+          document.getElementById('authResult').textContent = error.message;
+        }
+      }
+
+      async function loginUser() {
+        const payload = {
+          email: document.getElementById('loginEmail').value,
+          password: document.getElementById('loginPassword').value,
+        };
+        try {
+          const result = await request('/auth/login', { method: 'POST', body: JSON.stringify(payload) });
+          persistToken(result.token || '');
+          document.getElementById('authResult').textContent = JSON.stringify(result, null, 2);
+        } catch (error) {
+          document.getElementById('authResult').textContent = error.message;
+        }
+      }
+
+      async function logoutUser() {
+        try {
+          const result = await request('/auth/logout', { method: 'POST' });
+          persistToken('');
+          document.getElementById('authResult').textContent = JSON.stringify(result, null, 2);
+        } catch (error) {
+          document.getElementById('authResult').textContent = error.message;
+        }
+      }
+
+      async function loadCategories() {
+        try {
+          const data = await request('/categories');
+          document.getElementById('catalogResult').textContent = JSON.stringify(data, null, 2);
+        } catch (error) {
+          document.getElementById('catalogResult').textContent = error.message;
+        }
+      }
+
+      async function loadProducts() {
+        try {
+          const data = await request('/products');
+          document.getElementById('catalogResult').textContent = JSON.stringify(data, null, 2);
+          const list = document.getElementById('productsList');
+          list.innerHTML = '';
+          data.forEach((product) => {
+            const el = document.createElement('div');
+            el.className = 'product-item';
+            el.innerHTML = `
+              <strong>${product.name}</strong>
+              <div class="muted">${product.description || 'Sem descrição'}</div>
+              <div style="margin: 8px 0;">R$ ${Number(product.price).toFixed(2)}</div>
+              <div class="pill">${product.category?.name || 'Sem categoria'}</div>
+              <div class="muted">Estoque: ${product.stock}</div>
+            `;
+            list.appendChild(el);
+          });
+        } catch (error) {
+          document.getElementById('catalogResult').textContent = error.message;
+        }
+      }
+
+      async function addToCart() {
+        if (!token) {
+          document.getElementById('cartResult').textContent = 'Faça login para adicionar itens ao carrinho.';
+          return;
+        }
+        try {
+          const payload = {
+            productId: document.getElementById('productId').value,
+            quantity: Number(document.getElementById('quantity').value || 1),
+          };
+          const result = await request('/cart', { method: 'POST', body: JSON.stringify(payload) });
+          document.getElementById('cartResult').textContent = JSON.stringify(result, null, 2);
+        } catch (error) {
+          document.getElementById('cartResult').textContent = error.message;
+        }
+      }
+
+      async function loadCart() {
+        if (!token) {
+          document.getElementById('cartResult').textContent = 'Faça login para ver seu carrinho.';
+          return;
+        }
+        try {
+          const data = await request('/cart');
+          document.getElementById('cartResult').textContent = JSON.stringify(data, null, 2);
+        } catch (error) {
+          document.getElementById('cartResult').textContent = error.message;
+        }
+      }
+
+      async function updateCartItem() {
+        if (!token) {
+          document.getElementById('cartResult').textContent = 'Faça login para atualizar itens do carrinho.';
+          return;
+        }
+        try {
+          const id = document.getElementById('cartItemId').value;
+          const quantity = Number(document.getElementById('newCartQuantity').value || 1);
+          const result = await request(`/cart/${id}`, { method: 'PUT', body: JSON.stringify({ quantity }) });
+          document.getElementById('cartResult').textContent = JSON.stringify(result, null, 2);
+        } catch (error) {
+          document.getElementById('cartResult').textContent = error.message;
+        }
+      }
+
+      async function removeCartItem() {
+        if (!token) {
+          document.getElementById('cartResult').textContent = 'Faça login para remover itens do carrinho.';
+          return;
+        }
+        try {
+          const id = document.getElementById('cartItemId').value;
+          const result = await request(`/cart/${id}`, { method: 'DELETE' });
+          document.getElementById('cartResult').textContent = JSON.stringify(result, null, 2);
+        } catch (error) {
+          document.getElementById('cartResult').textContent = error.message;
+        }
+      }
+
+      updateCartButtons();
+    </script>
+  </body>
+</html>
